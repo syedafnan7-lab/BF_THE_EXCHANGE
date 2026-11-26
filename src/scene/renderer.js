@@ -34,6 +34,7 @@ export class PixelRenderer {
 
   spawnPetal(t, stagger) {
     const s = this.scene
+    if (!s?.spawn?.length) return { x: 0, y: 0, seed: 0, landed: true, life: 0, delay: 0, landY: 0, fade: 1 }
     const [x, y] = s.spawn[Math.floor(Math.random() * s.spawn.length)]
     const seed = (this.seedCounter++ * 0.6180339887) % 1 * 100
     return {
@@ -45,7 +46,7 @@ export class PixelRenderer {
   }
 
   updatePetals(t, dt) {
-    const want = Math.round(this.params.petals)
+    const want = Math.max(0, Math.round(this.params.petals))
     while (this.petals.length < want) this.petals.push(this.spawnPetal(t, true))
     if (this.petals.length > want) this.petals.length = want
     const step = dt * 60

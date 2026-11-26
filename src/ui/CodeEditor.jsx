@@ -32,6 +32,7 @@ export default function CodeEditor({ value, onChange, errorLine }) {
   const taRef = useRef(null)
   const hlRef = useRef(null)
   const gutRef = useRef(null)
+  const escapedRef = useRef(false)
   const lines = value.split('\n')
 
   const html = useMemo(
@@ -47,13 +48,25 @@ export default function CodeEditor({ value, onChange, errorLine }) {
   }
 
   const onKeyDown = (e) => {
+    if (e.key === 'Escape') {
+      escapedRef.current = true
+      e.stopPropagation()
+      return
+    }
     if (e.key === 'Tab') {
+      if (e.shiftKey || escapedRef.current) {
+        escapedRef.current = false
+        e.stopPropagation()
+        return
+      }
       e.preventDefault()
       const ta = e.target
       const { selectionStart: s, selectionEnd: en } = ta
       const next = value.slice(0, s) + '  ' + value.slice(en)
       onChange(next)
       requestAnimationFrame(() => { ta.selectionStart = ta.selectionEnd = s + 2 })
+    } else {
+      escapedRef.current = false
     }
     e.stopPropagation()
   }

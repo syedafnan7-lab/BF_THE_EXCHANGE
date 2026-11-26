@@ -22,8 +22,19 @@ export class FormulaBlender {
       this.base = this.target = next
       this.k = 1
     } else {
-      if (this.k >= 1) { this.base = this.target; this.k = 0 }
+      if (this.k >= 1) {
+        this.base = this.target
+      } else if (this.k >= 0.05) {
+        const w0 = smoothstep(this.k), oldBase = this.base, oldTarget = this.target
+        const snap = {}
+        for (const k of Object.keys(oldTarget)) {
+          const oa = oldBase?.[k], ob = oldTarget[k]
+          snap[k] = !oa || oa === ob ? ob : (env) => oa(env) * (1 - w0) + ob(env) * w0
+        }
+        this.base = snap
+      }
       this.target = next
+      this.k = 0
     }
     const self = this
     this.out = {}

@@ -124,7 +124,7 @@ const BINARY = {
   '-': [2, (a, b) => a - b],
   '*': [3, (a, b) => a * b],
   '/': [3, (a, b) => a / b],
-  '%': [3, (a, b) => a - b * Math.floor(a / b)],
+  '%': [3, (a, b) => (b === 0 ? 0 : a - b * Math.floor(a / b))],
   '^': [5, Math.pow], // right-associative
 }
 
@@ -284,6 +284,7 @@ export function formatNumber(v) {
 // Exact form for writing a formula back to text: 12 significant digits keeps
 // every value a person can type, and cleans float noise like 0.30000000000000004.
 function numberSource(v) {
+  if (Number.isSafeInteger(v)) return String(v)
   return String(Number(v.toPrecision(12)))
 }
 

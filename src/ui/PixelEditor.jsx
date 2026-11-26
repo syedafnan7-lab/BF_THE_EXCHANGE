@@ -23,23 +23,29 @@ export default function PixelEditor({ grid, tool, color, brush, mirror, filled, 
     return () => ro.disconnect()
   }, [grid.w, grid.h])
 
+  const offRef = useRef(null)
   const draw = (data, preview) => {
     const c = canvasRef.current
     if (!c) return
     const s = scale, { w, h, bg } = grid
-    c.width = w * s
-    c.height = h * s
+    if (c.width !== w * s || c.height !== h * s) { c.width = w * s; c.height = h * s }
     const g = c.getContext('2d')
-    g.fillStyle = `rgb(${bg[0]},${bg[1]},${bg[2]})`
-    g.fillRect(0, 0, c.width, c.height)
-    for (let y = 0; y < h; y++) {
-      for (let x = 0; x < w; x++) {
-        const v = data[y * w + x]
-        if (v < 0) continue
-        g.fillStyle = `rgb(${(v >> 16) & 255},${(v >> 8) & 255},${v & 255})`
-        g.fillRect(x * s, y * s, s, s)
-      }
+    let off = offRef.current
+    if (!off) off = offRef.current = document.createElement('canvas')
+    if (off.width !== w || off.height !== h) { off.width = w; off.height = h }
+    const og = off.getContext('2d')
+    const img = og.createImageData(w, h)
+    const d = img.data
+    const [br, bgc, bb] = bg
+    for (let i = 0; i < data.length; i++) {
+      const v = data[i], k = i * 4
+      if (v < 0) { d[k] = br; d[k + 1] = bgc; d[k + 2] = bb }
+      else { d[k] = (v >> 16) & 255; d[k + 1] = (v >> 8) & 255; d[k + 2] = v & 255 }
+      d[k + 3] = 255
     }
+    og.putImageData(img, 0, 0)
+    g.imageSmoothingEnabled = false
+    g.drawImage(off, 0, 0, c.width, c.height)
     if (showGrid && s >= 6) {
       g.strokeStyle = 'rgba(255,255,255,0.055)'
       g.lineWidth = 1
@@ -88,7 +94,8 @@ export default function PixelEditor({ grid, tool, color, brush, mirror, filled, 
     const [x, y] = cellAt(e)
     if (tool === 'picker') {
       const v = grid.data[y * grid.w + x]
-      if (v >= 0) onPick(v)
+      const picked = v >= 0 ? v : ((grid.bg[0] << 16) | (grid.bg[1] << 8) | grid.bg[2])
+      onPick(picked)
       return
     }
     onBegin()

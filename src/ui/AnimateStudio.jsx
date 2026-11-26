@@ -50,7 +50,17 @@ export default function AnimateStudio({ artwork, motion, setMotion, actionsRef, 
   const key = motion.key === 'original' && !hasOwn ? 'breeze' : motion.key
   const preset = key === 'original' ? null : motionByKey(key) ?? MOTIONS[0]
 
-  const [opts, setOpts] = useState({ amp: 1, speed: 1, glow: 1, trails: true })
+  const opts = useMemo(() => ({
+    amp: motion.amp ?? 1,
+    speed: motion.speed ?? 1,
+    glow: motion.glow ?? 1,
+    trails: motion.trails ?? true,
+  }), [motion.amp, motion.speed, motion.glow, motion.trails])
+  const setOpts = (updater) => setMotion((cur) => {
+    const prev = { amp: cur.amp ?? 1, speed: cur.speed ?? 1, glow: cur.glow ?? 1, trails: cur.trails ?? true }
+    const next = typeof updater === 'function' ? updater(prev) : updater
+    return { ...cur, ...next }
+  })
   const [playing, setPlaying] = useState(true)
   const [time, setTime] = useState(0)
   const [drawer, setDrawer] = useState(false)

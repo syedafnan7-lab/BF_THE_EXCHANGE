@@ -71,11 +71,14 @@ export class ArtRenderer {
     const P = art.pixels
     const n = P.length
     // per-pixel animation props: layer-specific override the "*" defaults
-    const all = art.animations['*'] ?? {}
-    const byLayer = {}
-    for (const name of art.layers) byLayer[name] = { ...all, ...(art.animations[name] ?? {}) }
+    const own = Object.prototype.hasOwnProperty
+    const all = (own.call(art.animations, '*') ? art.animations['*'] : null) ?? {}
+    const byLayer = Object.create(null)
+    for (const name of art.layers) {
+      byLayer[name] = { ...all, ...(own.call(art.animations, name) ? art.animations[name] : {}) }
+    }
     // layer centres
-    const sums = {}
+    const sums = Object.create(null)
     for (const p of P) {
       const s = (sums[p.layer] ??= [0, 0, 0])
       s[0] += p.x; s[1] += p.y; s[2]++
@@ -92,7 +95,8 @@ export class ArtRenderer {
     this.px = new Float32Array(n); this.py = new Float32Array(n)
     this.vx = new Float32Array(n); this.vy = new Float32Array(n)
     for (let i = 0; i < n; i++) {
-      if (i < this.n) {
+      if (i < this.n && Number.isFinite(ox[i]) && Number.isFinite(oy[i]) && Number.isFinite(ovx[i]) && Number.isFinite(ovy[i]) &&
+          Math.abs(ox[i]) < 1e5 && Math.abs(oy[i]) < 1e5) {
         this.px[i] = ox[i]; this.py[i] = oy[i]; this.vx[i] = ovx[i]; this.vy[i] = ovy[i]
       } else {
         this.px[i] = P[i].x; this.py[i] = P[i].y
@@ -101,6 +105,14 @@ export class ArtRenderer {
     this.n = n
     if (!prev || prev.width !== art.width || prev.height !== art.height) this.resize()
     else if (!this.img && this.mode === 'pixels') this.resize()
+  }
+
+  resetParticles() {
+    if (!this.items) return
+    for (let i = 0; i < this.n; i++) {
+      this.px[i] = this.items[i].x; this.py[i] = this.items[i].y
+      this.vx[i] = 0; this.vy[i] = 0
+    }
   }
 
   scatter(power = 6) {
@@ -187,8 +199,13 @@ export class ArtRenderer {
       const it = this.items[i]
       this.guard(i)
       this.evaluate(it, env, out)
+      const tx = Math.max(-1e4, Math.min(1e4, Number.isFinite(out[0]) ? out[0] : it.x))
+      const ty = Math.max(-1e4, Math.min(1e4, Number.isFinite(out[1]) ? out[1] : it.y))
+      if (!Number.isFinite(this.px[i]) || !Number.isFinite(this.py[i]) || Math.abs(this.px[i]) > 1e5 || Math.abs(this.py[i]) > 1e5) {
+        this.px[i] = it.x; this.py[i] = it.y; this.vx[i] = 0; this.vy[i] = 0
+      }
       // spring toward the formula's target, with damping
-      let ax = (out[0] - this.px[i]) * 0.09, ay = (out[1] - this.py[i]) * 0.09
+      let ax = (tx - this.px[i]) * 0.09, ay = (ty - this.py[i]) * 0.09
       const ddx = this.px[i] - mx, ddy = this.py[i] - my
       const dd = Math.sqrt(ddx * ddx + ddy * ddy)
       if (dd < R && dd > 0.001) {

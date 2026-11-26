@@ -48,15 +48,20 @@ const TEMPLATES = [
 
 const Icon = ({ d }) => <svg viewBox="0 0 16 16" aria-hidden><path d={d} /></svg>
 
-export default function DrawStudio({ artwork, setArtwork, actionsRef, onAnimate }) {
+export default function DrawStudio({ artwork, setArtwork, draftsRef, actionsRef, onAnimate }) {
   const origin = artwork?.origin ?? 'paint'
   const [tab, setTab] = useState(origin === 'text' ? 'type' : origin)
+  const drafts = draftsRef?.current
 
-  // each tab keeps its own work
-  const [grid, setGrid] = useState(() => (origin === 'paint' && artwork.grid ? artwork.grid : emptyGrid(64, 64)))
-  const [code, setCode] = useState(() => (origin === 'code' ? artwork.code : BLOSSOM_CODE))
-  const [text, setText] = useState(() => (origin === 'text' ? artwork.text : 'MORPH'))
-  const [gradient, setGradient] = useState(() => (origin === 'text' ? artwork.gradient : 'neon'))
+  // each tab keeps its own work across navigation
+  const [grid, setGrid] = useState(() => (origin === 'paint' && artwork.grid ? artwork.grid : (drafts?.grid ?? emptyGrid(64, 64))))
+  const [code, setCode] = useState(() => (origin === 'code' ? artwork.code : (drafts?.code ?? BLOSSOM_CODE)))
+  const [text, setText] = useState(() => (origin === 'text' ? artwork.text : (drafts?.text ?? 'MORPH')))
+  const [gradient, setGradient] = useState(() => (origin === 'text' ? artwork.gradient : (drafts?.gradient ?? 'neon')))
+
+  useEffect(() => {
+    if (draftsRef) draftsRef.current = { grid, code, text, gradient }
+  }, [grid, code, text, gradient, draftsRef])
 
   // paint state
   const [tool, setTool] = useState('pencil')
@@ -70,15 +75,39 @@ export default function DrawStudio({ artwork, setArtwork, actionsRef, onAnimate 
   const future = useRef([])
   const [, bump] = useState(0)
 
-  // code state
+  // code state — track validated code alongside its rendered art
   const [codeResult, setCodeResult] = useState(() => run(code))
-  const lastCodeArt = useRef(codeResult.ok ? codeResult.art : null)
+  const lastValid = useRef(codeResult.ok ? { code, art: codeResult.art } : { code: null, art: null })
   const [showRef, setShowRef] = useState(false)
 
   const pushArt = (t = tab, g = grid) => {
-    if (t === 'paint') setArtwork({ origin: 'paint', grid: g, art: gridToArt(g), name: 'My drawing' })
-    if (t === 'code' && lastCodeArt.current) setArtwork({ origin: 'code', code, art: lastCodeArt.current, name: 'My program' })
-    if (t === 'type') setArtwork({ origin: 'text', text, gradient, art: textToArt(text, { gradient }), name: `“${text}”` })
+    if (t === 'paint') {
+      const a = { origin: 'paint', grid: g, art: gridToArt(g), name: 'My drawing' }
+      setArtwork(a)
+      return a
+    }
+    if (t === 'code') {
+      const r = run(code)
+      setCodeResult(r)
+      if (r.ok) {
+        lastValid.current = { code, art: r.art }
+        const a = { origin: 'code', code, art: r.art, name: 'My program' }
+        setArtwork(a)
+        return a
+      }
+      if (lastValid.current.art && lastValid.current.code !== null) {
+        const a = { origin: 'code', code: lastValid.current.code, art: lastValid.current.art, name: 'My program' }
+        setArtwork(a)
+        return a
+      }
+      return null
+    }
+    if (t === 'type') {
+      const a = { origin: 'text', text, gradient, art: textToArt(text, { gradient }), name: `“${text}”` }
+      setArtwork(a)
+      return a
+    }
+    return null
   }
 
   const switchTab = (t) => { setTab(t); pushArt(t) }
@@ -145,22 +174,24 @@ export default function DrawStudio({ artwork, setArtwork, actionsRef, onAnimate 
     if (r.ok) replaceGrid(artToGrid(r.art))
   }
 
+  const keyHandlerRef = useRef(null)
+  keyHandlerRef.current = (e) => {
+    if (['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target.tagName)) return
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); e.shiftKey ? redo() : undo(); return }
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') { e.preventDefault(); redo(); return }
+    if (e.ctrlKey || e.metaKey || e.altKey) return
+    const t = TOOLS.find((x) => x.key1.toLowerCase() === e.key.toLowerCase())
+    if (t) setTool(t.key)
+    if (e.key.toLowerCase() === 'm') setMirror((m) => !m)
+    if (e.key === '[') setBrush((b) => Math.max(1, b - 1))
+    if (e.key === ']') setBrush((b) => Math.min(4, b + 1))
+  }
   useEffect(() => {
     if (tab !== 'paint') return
-    const onKey = (e) => {
-      if (['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target.tagName)) return
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); e.shiftKey ? redo() : undo(); return }
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') { e.preventDefault(); redo(); return }
-      if (e.ctrlKey || e.metaKey || e.altKey) return
-      const t = TOOLS.find((x) => x.key1.toLowerCase() === e.key.toLowerCase())
-      if (t) setTool(t.key)
-      if (e.key.toLowerCase() === 'm') setMirror((m) => !m)
-      if (e.key === '[') setBrush((b) => Math.max(1, b - 1))
-      if (e.key === ']') setBrush((b) => Math.min(4, b + 1))
-    }
+    const onKey = (e) => keyHandlerRef.current?.(e)
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  })
+  }, [tab])
 
   // ----- code -----
   useEffect(() => {
@@ -169,7 +200,7 @@ export default function DrawStudio({ artwork, setArtwork, actionsRef, onAnimate 
       const r = run(code)
       setCodeResult(r)
       if (r.ok) {
-        lastCodeArt.current = r.art
+        lastValid.current = { code, art: r.art }
         setArtwork({ origin: 'code', code, art: r.art, name: 'My program' })
       }
     }, 240)
@@ -183,7 +214,9 @@ export default function DrawStudio({ artwork, setArtwork, actionsRef, onAnimate 
   }, [typeArt, tab])
 
   const previewRef = useRef(null)
+  const paintWrapRef = useRef(null)
   actionsRef.current = {
+    flushCode: () => { if (tab === 'code') return pushArt('code'); return null },
     png: () => {
       if (tab !== 'paint') return previewRef.current?.png()
       const a = gridToArt(grid)
@@ -196,7 +229,11 @@ export default function DrawStudio({ artwork, setArtwork, actionsRef, onAnimate 
       for (const p of a.pixels) { g.fillStyle = `rgb(${p.r},${p.g},${p.b})`; g.fillRect(p.x * k, p.y * k, k, k) }
       return c.toDataURL('image/png')
     },
-    fullscreen: tab !== 'paint' ? () => previewRef.current?.fullscreen() : undefined,
+    fullscreen: tab !== 'paint' ? () => previewRef.current?.fullscreen() : () => {
+      const el = paintWrapRef.current
+      if (!document.fullscreenElement) el?.requestFullscreen?.()
+      else document.exitFullscreen?.()
+    },
     name: tab === 'type' ? text : 'drawing',
   }
 
@@ -216,11 +253,11 @@ export default function DrawStudio({ artwork, setArtwork, actionsRef, onAnimate 
           {tab === 'code' && (codeResult.ok ? `${codeResult.art.pixels.length.toLocaleString()} pixels drawn by your program` : `Line ${codeResult.line}: ${codeResult.error}`)}
           {tab === 'type' && 'Type a word, pick a gradient, then animate it'}
         </span>
-        <button className="primary" onClick={onAnimate}>Animate this →</button>
+        <button className="primary" onClick={() => { const flushed = pushArt(tab); onAnimate(flushed) }}>Animate this →</button>
       </div>
 
       {tab === 'paint' && (
-        <div className="paint-layout">
+        <div className="paint-layout" ref={paintWrapRef}>
           <div className="toolrail" role="toolbar" aria-label="Tools">
             {TOOLS.map((t) => (
               <button key={t.key} className={tool === t.key ? 'on' : ''} onClick={() => setTool(t.key)} title={`${t.label} (${t.key1})`} aria-label={t.label} aria-pressed={tool === t.key}>
@@ -314,7 +351,7 @@ export default function DrawStudio({ artwork, setArtwork, actionsRef, onAnimate 
             </div>
           </section>
           <div className="preview">
-            {lastCodeArt.current && <ArtCanvas ref={previewRef} art={lastCodeArt.current} opts={opts} label="Your program's artwork" />}
+            {lastValid.current.art && <ArtCanvas ref={previewRef} art={lastValid.current.art} opts={opts} label="Your program's artwork" />}
           </div>
         </div>
       )}

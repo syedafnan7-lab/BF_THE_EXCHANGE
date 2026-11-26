@@ -5,9 +5,14 @@ import { thumbFor } from './thumbs.js'
 export function ExperienceCard({ exp, onOpen }) {
   const [src, setSrc] = useState(null)
   useEffect(() => {
-    // render previews after first paint so the page appears instantly
-    const id = setTimeout(() => setSrc(thumbFor(exp)), 30)
-    return () => clearTimeout(id)
+    let cancelled = false
+    const run = () => { if (!cancelled) setSrc(thumbFor(exp)) }
+    if (typeof requestIdleCallback === 'function') {
+      const id = requestIdleCallback(run, { timeout: 300 })
+      return () => { cancelled = true; cancelIdleCallback(id) }
+    }
+    const id = setTimeout(run, 30)
+    return () => { cancelled = true; clearTimeout(id) }
   }, [exp])
   return (
     <button className="xcard" onClick={() => onOpen(exp)}>

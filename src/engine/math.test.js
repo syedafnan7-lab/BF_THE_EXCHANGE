@@ -64,7 +64,7 @@ function refEval(n, env) {
     case 'call': return REF[n.name](...n.args.map((a) => refEval(a, env)))
     case 'op': {
       const a = refEval(n.args[0], env), b = refEval(n.args[1], env)
-      return { '+': a + b, '-': a - b, '*': a * b, '/': a / b, '^': Math.pow(a, b), '%': a - b * Math.floor(a / b), '<': a < b ? 1 : 0, '>': a > b ? 1 : 0 }[n.op]
+      return { '+': a + b, '-': a - b, '*': a * b, '/': a / b, '^': Math.pow(a, b), '%': b === 0 ? 0 : a - b * Math.floor(a / b), '<': a < b ? 1 : 0, '>': a > b ? 1 : 0 }[n.op]
     }
   }
 }

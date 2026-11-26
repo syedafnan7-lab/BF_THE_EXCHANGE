@@ -501,6 +501,7 @@ kbd {
 }
 .node:hover { border-color: color-mix(in srgb, var(--c) 45%, #26262e); }
 .node.sel { border-color: var(--c); box-shadow: inset 3px 0 0 var(--c), 0 0 0 3px color-mix(in srgb, var(--c) 18%, transparent), 0 8px 28px -10px color-mix(in srgb, var(--c) 40%, transparent); }
+.node:focus-visible { outline: 2px solid #e9a23b; outline-offset: 2px; }
 .node.drop { border-style: dashed; border-color: var(--c); background: color-mix(in srgb, var(--c) 10%, #141419); }
 .node.scrub .node-title { cursor: ew-resize; font-family: var(--mono); font-size: 15px; }
 .node-cat { display: flex; justify-content: space-between; font-size: 9.5px; font-weight: 600; letter-spacing: 0.1em; text-transform: uppercase; color: var(--c); }

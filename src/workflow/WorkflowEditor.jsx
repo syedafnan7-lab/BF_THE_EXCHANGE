@@ -17,7 +17,7 @@ const FN_LABEL = {
   sin: 'Sine wave', cos: 'Cosine wave', tan: 'Tangent', abs: 'Absolute', sqrt: 'Square root', floor: 'Round down',
   ceil: 'Round up', round: 'Round', fract: 'Fraction', sign: 'Sign', exp: 'Exponential', log: 'Logarithm',
   min: 'Minimum', max: 'Maximum', pow: 'Power', atan2: 'Angle', step: 'Step', clamp: 'Clamp', mix: 'Blend',
-  smoothstep: 'Smooth step', hash: 'Random',
+  smoothstep: 'Smooth step', hash: 'Random', noise: 'Smooth noise',
 }
 const CONST_LABEL = { pi: 'π', tau: 'τ', e: 'e' }
 const PARAMS = new Set(['wind', 'amp'])
@@ -36,7 +36,7 @@ function describe(n, varLabels) {
   }
 }
 
-const PALETTE_FUNCS = ['sin', 'cos', 'abs', 'sqrt', 'fract', 'hash', 'smoothstep', 'clamp', 'mix', 'min', 'max', 'floor']
+const PALETTE_FUNCS = ['sin', 'cos', 'abs', 'sqrt', 'fract', 'hash', 'noise', 'smoothstep', 'clamp', 'mix', 'min', 'max', 'floor']
 const PALETTE_OPS = ['+', '-', '*', '/', '^']
 
 function Sparkline({ values, color }) {
@@ -63,17 +63,22 @@ export default function WorkflowEditor({ value, vars, varLabels, outputLabel, on
   const byKey = useMemo(() => Object.fromEntries((L?.nodes ?? []).map((e) => [e.key, e])), [L])
   const sel = byKey[selKey] ?? L?.root
 
-  // live values: evaluate every block's sub-expression at a sample point
+  // live values: evaluate every block's sub-expression at a sample point (pure render)
   const fns = useMemo(() => Object.fromEntries((L?.nodes ?? []).map((e) => [e.key, compileAst(e.node)])), [L])
   const history = useRef({})
   useEffect(() => { history.current = {} }, [L])
-  const values = {}
-  for (const k in fns) {
-    const v = fns[k](sampleEnv)
-    values[k] = v
-    const h = (history.current[k] ??= [])
-    if (h[h.length - 1] !== v || h.length < 2) { h.push(v); if (h.length > 48) h.shift() }
-  }
+  const values = useMemo(() => {
+    const out = {}
+    for (const k in fns) out[k] = fns[k](sampleEnv)
+    return out
+  }, [fns, sampleEnv])
+  useEffect(() => {
+    for (const k in values) {
+      const v = values[k]
+      const h = (history.current[k] ??= [])
+      if (h[h.length - 1] !== v || h.length < 2) { h.push(v); if (h.length > 48) h.shift() }
+    }
+  }, [values])
 
   // fit the graph into the panel
   const viewRef = useRef(null)
@@ -249,13 +254,32 @@ export default function WorkflowEditor({ value, vars, varLabels, outputLabel, on
                 <div key={e.key}
                   className={`node ${e.key === sel.key ? 'sel' : ''} ${dropKey === e.key ? 'drop' : ''} ${e.node.type === 'num' ? 'scrub' : ''}`}
                   style={{ left: e.x, top: e.y, '--c': color }}
+                  tabIndex={0}
                   onClick={(ev) => { ev.stopPropagation(); setSelKey(e.key) }}
                   onDoubleClick={() => e.node.type === 'num' && setEditingKey(e.key)}
                   onPointerDown={(ev) => { setSelKey(e.key); scrub(ev, e) }}
+                  onKeyDown={(ev) => {
+                    if (editingKey === e.key) return
+                    if (ev.key === 'Enter' || ev.key === ' ') {
+                      ev.preventDefault(); ev.stopPropagation()
+                      setSelKey(e.key)
+                      if (e.node.type === 'num' && ev.key === 'Enter') setEditingKey(e.key)
+                    } else if (ev.key === 'ArrowRight' || ev.key === 'ArrowDown' || ev.key === 'ArrowLeft' || ev.key === 'ArrowUp') {
+                      ev.preventDefault(); ev.stopPropagation()
+                      const idx = L.nodes.findIndex((n) => n.key === e.key)
+                      const delta = (ev.key === 'ArrowRight' || ev.key === 'ArrowDown') ? 1 : -1
+                      const next = L.nodes[(idx + delta + L.nodes.length) % L.nodes.length]
+                      if (next) {
+                        setSelKey(next.key)
+                        ev.currentTarget.parentElement?.querySelectorAll('.node[tabindex="0"]')?.[(idx + delta + L.nodes.length) % L.nodes.length]?.focus()
+                      }
+                    }
+                  }}
                   onDragOver={(ev) => { ev.preventDefault(); setDropKey(e.key) }}
                   onDragLeave={() => setDropKey((k) => (k === e.key ? null : k))}
                   onDrop={(ev) => onDropNode(ev, e.key)}
                   role="button"
+                  aria-pressed={e.key === sel.key}
                   aria-label={`${d.cat}: ${d.title}`}
                 >
                   <div className="node-cat">{d.cat}{d.code && <code>{d.code}</code>}</div>

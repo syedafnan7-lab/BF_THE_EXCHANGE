@@ -17,7 +17,10 @@ export class Ambient {
 
   start() {
     if (this.on) return
-    const ctx = (this.ctx ??= new (window.AudioContext || window.webkitAudioContext)())
+    const Ctx = typeof window !== 'undefined' && (window.AudioContext || window.webkitAudioContext)
+    if (!Ctx) return
+    clearTimeout(this.stopTimer)
+    const ctx = (this.ctx ??= new Ctx())
     ctx.resume()
     this.on = true
     const master = (this.master = ctx.createGain())
@@ -128,6 +131,9 @@ export class Ambient {
     g.connect(this.master)
     o1.start(now); o2.start(now)
     o1.stop(now + 3.4); o2.stop(now + 3.4)
+    o1.onended = () => {
+      try { o1.disconnect(); o2.disconnect(); g2.disconnect(); g.disconnect() } catch { /* already disconnected */ }
+    }
   }
 
   setWind(w) {
@@ -149,10 +155,10 @@ export class Ambient {
     const ctx = this.ctx, master = this.master
     master.gain.setTargetAtTime(0, ctx.currentTime, 0.6)
     const voices = this.voices, extras = this.extras
-    setTimeout(() => {
-      voices.forEach((v) => { v.a.stop(); v.b.stop() })
-      extras.forEach((n) => n.stop())
-      master.disconnect()
+    this.stopTimer = setTimeout(() => {
+      voices.forEach((v) => { try { v.a.stop(); v.b.stop() } catch {} })
+      extras.forEach((n) => { try { n.stop() } catch {} })
+      try { master.disconnect() } catch {}
     }, 2500)
   }
 }

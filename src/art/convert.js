@@ -41,6 +41,7 @@ function gradientAt(stops, k) {
 
 // Rasterise a word into pixel art (typography → pixels → particles).
 export function textToArt(text, { gradient = 'neon', bg = [10, 10, 18], height = 54, weight = 900 } = {}) {
+  if (typeof document === 'undefined') return { width: 24, height, background: bg, pixels: [], layers: ['main'], animations: {} }
   const word = (text || ' ').slice(0, 14)
   const font = `${weight} ${Math.round(height * 0.74)}px Inter, "Segoe UI", system-ui, sans-serif`
   const probe = document.createElement('canvas').getContext('2d')

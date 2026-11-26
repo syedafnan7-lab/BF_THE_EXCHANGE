@@ -16,13 +16,26 @@ export function recordCanvas(src, { seconds = 6, name = 'morph', smooth = false,
   g.imageSmoothingEnabled = smooth
   const type = ['video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm'].find((t) => window.MediaRecorder.isTypeSupported(t))
   if (!type) return false
-  const rec = new window.MediaRecorder(out.captureStream(30), { mimeType: type, videoBitsPerSecond: 8_000_000 })
+  const stream = out.captureStream(30)
+  const rec = new window.MediaRecorder(stream, { mimeType: type, videoBitsPerSecond: 8_000_000 })
   const chunks = []
+  const stopTracks = () => stream.getTracks().forEach((t) => t.stop())
   rec.ondataavailable = (e) => { if (e.data.size) chunks.push(e.data) }
   let raf
-  const copy = () => { g.drawImage(src, 0, 0, out.width, out.height); raf = requestAnimationFrame(copy) }
+  const copy = () => {
+    if (src && src.width > 0 && src.height > 0 && src.isConnected !== false) {
+      g.drawImage(src, 0, 0, out.width, out.height)
+    }
+    raf = requestAnimationFrame(copy)
+  }
+  rec.onerror = () => {
+    cancelAnimationFrame(raf)
+    stopTracks()
+    onDone?.()
+  }
   rec.onstop = () => {
     cancelAnimationFrame(raf)
+    stopTracks()
     const url = URL.createObjectURL(new Blob(chunks, { type: 'video/webm' }))
     const a = document.createElement('a')
     a.href = url

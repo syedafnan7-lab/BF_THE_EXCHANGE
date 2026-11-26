@@ -54,11 +54,13 @@ function serialise(a) {
 
 export default function App() {
   const saved = useRef(load()).current
-  const [view, setView] = useState(saved.view && saved.view !== 'scene' ? saved.view : 'home')
+  const [view, setView] = useState(saved.view ?? 'home')
   const [artwork, setArtwork] = useState(() =>
     (saved.artwork && makeArtwork(saved.artwork)) ?? makeArtwork({ origin: 'code', code: BLOSSOM_CODE, name: 'Code Blossom' }))
   const [motion, setMotion] = useState(saved.motion ?? { key: 'original', mode: 'pixels' })
   const [explore, setExplore] = useState(saved.explore ?? { preset: 'marble' })
+  const [scene, setScene] = useState(saved.scene ?? { palette: 'sakura' })
+  const draftsRef = useRef({})
   const [sound, setSound] = useState(false)
   const [recording, setRecording] = useState(false)
   const [notice, setNotice] = useState(null)
@@ -75,11 +77,14 @@ export default function App() {
 
   // ----- project files -----
   const saveProject = () => {
-    if (!artwork) return
-    const url = URL.createObjectURL(new Blob([serialiseProject(artwork, motion, explore)], { type: 'application/json' }))
+    actionsRef.current.flushCode?.()
+    if (view !== 'scene' && !artwork) return
+    const payload = serialiseProject(artwork, motion, explore, scene, view)
+    const url = URL.createObjectURL(new Blob([payload], { type: 'application/json' }))
     const a = document.createElement('a')
     a.href = url
-    a.download = `${(artwork.name ?? 'project').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'project'}.morph.json`
+    const baseName = view === 'scene' ? 'blossom-night' : (artwork?.name ?? 'project')
+    a.download = `${baseName.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'project'}.morph.json`
     a.click()
     setTimeout(() => URL.revokeObjectURL(url), 10000)
     setNotice('Project saved')
@@ -93,12 +98,22 @@ export default function App() {
     try { text = await file.text() } catch { setNotice('That file couldn’t be read.'); return }
     const res = parseProjectFile(text)
     if (!res.ok) { setNotice(res.error); return }
+    if (res.view === 'scene' && res.scene) {
+      setScene(res.scene)
+      if (res.artwork) { const a = makeArtwork(res.artwork); if (a) setArtwork(a) }
+      if (res.motion) setMotion(res.motion)
+      if (res.explore) setExplore(res.explore)
+      setView('scene')
+      setNotice('Opened “Blossom Night”')
+      return
+    }
     const a = makeArtwork(res.artwork)
     if (!a) { setNotice('The project’s artwork couldn’t be drawn.'); return }
     setArtwork(a)
     setMotion(res.motion)
     if (res.explore) setExplore(res.explore)
-    setView('animate')
+    if (res.scene) setScene(res.scene)
+    setView(res.view === 'explore' ? 'explore' : 'animate')
     setNotice(`Opened “${a.name}”`)
   }
 
@@ -113,10 +128,10 @@ export default function App() {
 
   useEffect(() => {
     const id = setTimeout(() => {
-      try { localStorage.setItem(STORE, JSON.stringify({ view, artwork: serialise(artwork), motion, explore })) } catch { /* full or private */ }
+      try { localStorage.setItem(STORE, JSON.stringify({ view, artwork: serialise(artwork), motion, explore, scene })) } catch { /* full or private */ }
     }, 400)
     return () => clearTimeout(id)
-  }, [view, artwork, motion, explore])
+  }, [view, artwork, motion, explore, scene])
 
   const toggleSound = () => {
     ambient.current ??= new Ambient()
@@ -165,7 +180,10 @@ export default function App() {
       if (['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target.tagName)) return
       if (e.ctrlKey || e.metaKey || e.altKey) return
       const a = actionsRef.current
-      if (e.code === 'Space' && a.togglePlay) { e.preventDefault(); a.togglePlay() }
+      if (e.code === 'Space' && a.togglePlay) {
+        if (e.target.closest?.('button, a, [role="button"], [role="tab"], [role="radio"]')) return
+        e.preventDefault(); a.togglePlay()
+      }
       if (e.key === 'f' && a.fullscreen) a.fullscreen()
       if (e.key === 'r' && a.reset) a.reset()
     }
@@ -226,15 +244,19 @@ export default function App() {
         {view === 'home' && <Home onNavigate={setView} onOpen={openExperience} />}
         {view === 'gallery' && <Gallery onOpen={openExperience} />}
         {view === 'draw' && (
-          <DrawStudio artwork={artwork} setArtwork={setArtwork} actionsRef={actionsRef}
-            onAnimate={() => { setMotion((m) => ({ ...m, key: artwork?.art?.animations && Object.keys(artwork.art.animations).length ? m.key : (m.key === 'original' ? 'breeze' : m.key) })); setView('animate') }} />
+          <DrawStudio artwork={artwork} setArtwork={setArtwork} draftsRef={draftsRef} actionsRef={actionsRef}
+            onAnimate={(nextArt) => {
+              const artObj = nextArt ?? artwork
+              setMotion((m) => ({ ...m, key: artObj?.art?.animations && Object.keys(artObj.art.animations).length ? m.key : (m.key === 'original' ? 'breeze' : m.key) }))
+              setView('animate')
+            }} />
         )}
         {view === 'animate' && (
           <AnimateStudio artwork={artwork} motion={motion} setMotion={setMotion} actionsRef={actionsRef}
             onEditPixels={editPixels} onEditCode={() => setView('draw')} setAmbient={setAmbient} />
         )}
         {view === 'explore' && <ExploreStudio state={explore} setState={setExplore} actionsRef={actionsRef} setAmbient={setAmbient} />}
-        {view === 'scene' && <SceneWorkspace actionsRef={actionsRef} setAccent={() => {}} setAmbient={setAmbient} onBack={() => setView('gallery')} />}
+        {view === 'scene' && <SceneWorkspace scene={scene} setScene={setScene} actionsRef={actionsRef} setAccent={() => {}} setAmbient={setAmbient} onBack={() => setView('gallery')} />}
       </div>
       </ErrorBoundary>
     </div>

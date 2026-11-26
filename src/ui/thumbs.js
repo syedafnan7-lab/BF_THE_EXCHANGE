@@ -27,7 +27,7 @@ function artThumb(art, t, mode) {
   const r = new ArtRenderer(c)
   r.setArt(art)
   r.setMode(mode)
-  for (let i = 0; i < (mode === 'particles' ? 40 : 1); i++) r.frame(t, 1 / 60, { amp: 1, glow: 1, trails: false, mx: -1000, my: -1000 })
+  for (let i = 0; i < (mode === 'particles' ? 12 : 1); i++) r.frame(t, 1 / 60, { amp: 1, glow: 1, trails: false, mx: -1000, my: -1000 })
   return mode === 'particles' ? c.toDataURL('image/png') : upscale(c, Math.max(2, Math.round(360 / art.width)))
 }
 
@@ -43,7 +43,7 @@ export function thumbFor(exp) {
       const fx = {}
       for (const f of FORMULAS) fx[f.key] = compile(f.value, f.vars).fn
       r.setFormulas(fx)
-      for (let i = 0; i < 160; i++) r.frame(i / 60, 1 / 60)
+      for (let i = 0; i < 24; i++) r.frame(i / 12, 1 / 12)
       url = upscale(c, 2)
     } else if (o.view === 'explore') {
       const p = EXPLORE_PRESETS.find((x) => x.key === o.preset)
@@ -51,8 +51,8 @@ export function thumbFor(exp) {
       const r = new FieldRenderer(c)
       r.configure({ kind: p.kind, palette: p.palette, map: p.map, bands: p.bands })
       const fn = compile(p.formula, FIELD_VARS).fn
-      const frames = p.kind === 'flow' ? 140 : 1
-      for (let i = 0; i < frames; i++) r.frame(fn, 2 + i / 60, 1)
+      const frames = p.kind === 'flow' ? 30 : 1
+      for (let i = 0; i < frames; i++) r.frame(fn, 2 + i / 30, 1)
       url = c.toDataURL('image/png')
     } else if (o.code) {
       const res = run(o.code)

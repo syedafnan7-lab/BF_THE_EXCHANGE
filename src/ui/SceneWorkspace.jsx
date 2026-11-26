@@ -10,10 +10,21 @@ import Transport from './Transport.jsx'
 
 const DEFAULT_PARAMS = { wind: 0.5, speed: 0.85, petals: 80, glow: 0.65 }
 
-export default function SceneWorkspace({ actionsRef, setAccent, setAmbient = () => {}, onBack }) {
-  const [palette, setPalette] = useState('sakura')
-  const [params, setParams] = useState(DEFAULT_PARAMS)
-  const [sources, setSources] = useState(() => Object.fromEntries(FORMULAS.map((f) => [f.key, f.value])))
+export default function SceneWorkspace({ scene, setScene, actionsRef, setAccent, setAmbient = () => {}, onBack }) {
+  const palette = scene?.palette ?? 'sakura'
+  const params = useMemo(() => ({ ...DEFAULT_PARAMS, ...(scene?.params ?? {}) }), [scene?.params])
+  const sources = useMemo(() => ({ ...Object.fromEntries(FORMULAS.map((f) => [f.key, f.value])), ...(scene?.sources ?? {}) }), [scene?.sources])
+  const setPalette = (p) => setScene((cur) => ({ ...cur, palette: p }))
+  const setParams = (updater) => setScene((cur) => {
+    const prev = { ...DEFAULT_PARAMS, ...(cur?.params ?? {}) }
+    const next = typeof updater === 'function' ? updater(prev) : updater
+    return { ...cur, params: next }
+  })
+  const setSources = (updater) => setScene((cur) => {
+    const prev = { ...Object.fromEntries(FORMULAS.map((f) => [f.key, f.value])), ...(cur?.sources ?? {}) }
+    const next = typeof updater === 'function' ? updater(prev) : updater
+    return { ...cur, sources: next }
+  })
   const [playing, setPlaying] = useState(true)
   const [editorOpen, setEditorOpen] = useState(false)
   const [editMode, setEditMode] = useState('workflow')
